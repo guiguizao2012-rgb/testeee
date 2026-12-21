@@ -11,50 +11,42 @@
         function IPTVHandler() {
             this.init = function() {
                 if (m3uUrl) {
-                    loadM3U(m3uUrl, function() {
-                        TVXInteractionPlugin.executeAction("menu:reload");
-                    });
+                    loadM3U(m3uUrl);
                 }
             };
 
-            // Intercepta o pedido de Menu do MSX
             this.onRequestData = function(dataId, callback) {
                 if (dataId === "init") {
                     callback(buildMenu());
-                } else if (dataId.startsWith("page:")) {
+                } else if (dataId.indexOf("page:") === 0) {
                     var section = dataId.split(":")[1];
                     callback(buildContent(section));
                 }
             };
 
-            // Intercepta ações personalizadas (como salvar lista ou buscar)
             this.onAction = function(action, data) {
-                if (action === "set_m3u") {
-                    TVXInteractionPlugin.input("Cole o link da sua lista M3U:", m3uUrl, function(inputUrl) {
-                        if (inputUrl && inputUrl.trim() !== "") {
-                            m3uUrl = inputUrl.trim();
-                            localStorage.setItem("msx_m3u_url", m3uUrl);
-                            loadM3U(m3uUrl, function() {
-                                TVXInteractionPlugin.executeAction("info:Lista M3U carregada com sucesso!");
-                                TVXInteractionPlugin.executeAction("menu:reload");
-                            });
-                        }
-                    });
+                if (action.indexOf("save_m3u:") === 0) {
+                    var newUrl = action.substring(9).trim();
+                    if (newUrl) {
+                        m3uUrl = newUrl;
+                        localStorage.setItem("msx_m3u_url", m3uUrl);
+                        loadM3U(m3uUrl, function() {
+                            TVXInteractionPlugin.executeAction("reload:menu");
+                        });
+                    }
                 } else if (action === "clear_m3u") {
                     localStorage.removeItem("msx_m3u_url");
                     m3uUrl = "";
                     catalog = { live: [], movies: [], series: [] };
-                    TVXInteractionPlugin.executeAction("menu:reload");
+                    TVXInteractionPlugin.executeAction("reload:menu");
                 }
             };
         }
 
-        // Constrói o menu lateral idêntico ao da imagem
         function buildMenu() {
             return {
-                type: "menu",
                 headline: "IPTV",
-                logo: "https://placeholder.com", // Substitua pela URL da sua logo roxa
+                logo: "https://placeholder.com",
                 background: "#131022",
                 color: "#7b2cbf",
                 selectionColor: "#8a2be2",
@@ -93,26 +85,25 @@
             };
         }
 
-        // Constrói as telas (Sem capas se não houver lista M3U)
         function buildContent(section) {
-            // Tela de configuração / Adicionar Lista M3U
             if (section === "settings" || !m3uUrl) {
                 return {
                     type: "pages",
-                    headline: !m3uUrl ? "Nenhuma lista M3U configurada" : "Configurações da Lista",
+                    headline: !m3uUrl ? "Adicione sua lista M3U" : "Configurações da Lista",
                     background: "#131022",
-                    template: {
-                        type: "button",
-                        layout: "0,0,4,1",
-                        color: "#7b2cbf"
-                    },
                     items: [
                         {
+                            type: "button",
+                            layout: "0,0,6,1",
+                            color: "#7b2cbf",
                             icon: "add-circle",
                             label: m3uUrl ? "Alterar Lista M3U" : "Adicionar Lista M3U",
-                            action: "interaction:commit:action:set_m3u"
+                            action: "panel:request:interaction:init@https://benzac.de:{INPUT}"
                         },
                         {
+                            type: "button",
+                            layout: "0,1,6,1",
+                            color: "#2b244d",
                             icon: "delete",
                             label: "Remover Lista (Ocultar Capas)",
                             action: "interaction:commit:action:clear_m3u"
@@ -121,11 +112,9 @@
                 };
             }
 
-            // Monta os itens somente com os dados puxados da lista M3U
             var items = [];
             if (section === "home") {
                 var all = catalog.movies.concat(catalog.series);
-                // Banner destaque (usa a capa do primeiro item da lista M3U)
                 if (all.length > 0) {
                     items.push({
                         type: "teaser",
@@ -137,7 +126,6 @@
                         action: all[0].action
                     });
                 }
-                // Fileira de Novidades (Capas verticais 2x3 como na foto)
                 all.slice(0, 18).forEach(function(item) {
                     items.push({
                         type: "separate",
@@ -171,7 +159,6 @@
             };
         }
 
-        // Faz o download e extrai capas (tvg-logo) e links da lista M3U
         function loadM3U(url, done) {
             fetch(url)
                 .then(function(res) { return res.text(); })
@@ -182,21 +169,21 @@
 
                     for (var i = 0; i < lines.length; i++) {
                         var line = lines[i].trim();
-                        if (line.startsWith("#EXTINF:")) {
+                        if (line.indexOf("#EXTINF:") === 0) {
                             var logoMatch = line.match(/tvg-logo="([^"]+)"/);
                             var groupMatch = line.match(/group-title="([^"]+)"/);
                             var titleParts = line.split(",");
-                            
+
                             current = {
                                 title: titleParts[titleParts.length - 1].trim(),
                                 image: logoMatch ? logoMatch[1] : "",
                                 group: groupMatch ? groupMatch[1].toLowerCase() : ""
                             };
-                        } else if (line.startsWith("http") && current) {
+                        } else if (line.indexOf("http") === 0 && current) {
                             current.action = "video:" + line;
-                            if (current.group.includes("filme") || current.group.includes("movie") || line.endsWith(".mp4")) {
+                            if (current.group.indexOf("filme") !== -1 || current.group.indexOf("movie") !== -1 || line.indexOf(".mp4") !== -1) {
                                 catalog.movies.push(current);
-                            } else if (current.group.includes("série") || current.group.includes("serie")) {
+                            } else if (current.group.indexOf("série") !== -1 || current.group.indexOf("serie") !== -1) {
                                 catalog.series.push(current);
                             } else {
                                 catalog.live.push(current);
