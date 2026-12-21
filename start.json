@@ -1,5 +1,5 @@
 {
   "name": "Portal IPTV",
   "version": "1.0.0",
-  "parameter": "menu:request:interaction:init@https://guiguizao2012-rgb.github.io/testeee/"
+  "parameter": "menu:request:interaction:init@https://testeee-rho-orpin.vercel.app"
 }
